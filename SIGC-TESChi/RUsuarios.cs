@@ -6,6 +6,8 @@ using System.Drawing.Drawing2D;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using System.Runtime.InteropServices;
+
 
 
 namespace SIGC_TESChi
@@ -13,6 +15,16 @@ namespace SIGC_TESChi
     public partial class RUsuarios : UserControl
     {
         private ToolTip toolTip;
+        private DataTable dtUsuarios;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(
+            IntPtr hWnd,
+            int msg,
+            IntPtr wParam,
+            string lParam);
+
+        private const int EM_SETCUEBANNER = 0x1501;
 
         private static string connectionString => Program.ConnectionString;
 
@@ -20,8 +32,16 @@ namespace SIGC_TESChi
         {
             InitializeComponent();
 
+            DiseñoBusqueda();
 
+            txtBuscarUsuario.TextChanged += txtBuscarUsuario_TextChanged;
+            TablaUsuarios.CellFormatting += TablaUsuarios_CellFormatting;
+
+            // Configuración inicial de contraseña
+            txtContrasena.PasswordChar = '\0';
             txtContrasena.UseSystemPasswordChar = true;
+
+            btnMostrarContrasena.Image = Properties.Resources.ojo;
 
             ConfigurarDataGridViewOscuro(TablaUsuarios);
 
@@ -36,8 +56,8 @@ namespace SIGC_TESChi
             btnModificar.Click += btnModificar_Click;
             btnEliminar.Click += btnEliminar_Click;
             btnLimpiar.Click += btnLimpiar_Click;
-            btnBuscar.Click += btnBuscar_Click;
             TablaUsuarios.CellClick += TablaUsuarios_CellClick;
+            btnMostrarContrasena.Click += btnMostrarContrasena_Click;
 
             // txtID no editable
             txtIdentificador.ReadOnly = true;
@@ -61,8 +81,6 @@ namespace SIGC_TESChi
             btnLimpiar.MouseEnter += (s, e) => toolTip.Show("Boton para Limpiar Campos", btnLimpiar);
             btnLimpiar.MouseLeave += (s, e) => toolTip.Hide(btnLimpiar);
 
-            btnBuscar.MouseEnter += (s, e) => toolTip.Show("Boton para Buscar Usuario", btnBuscar);
-            btnBuscar.MouseLeave += (s, e) => toolTip.Hide(btnBuscar);
         }
 
         private void RUsuarios_Load(object sender, EventArgs e)
@@ -88,6 +106,137 @@ namespace SIGC_TESChi
         }
 
         #region DISEÑO
+
+        private void DiseñoBusqueda()
+        {
+            // Panel
+            pnlBusqueda.BackColor = Color.White;
+            pnlBusqueda.BorderStyle = BorderStyle.None;
+            pnlBusqueda.Height = 40;
+
+            // Caja de texto
+            txtBuscarUsuario.BorderStyle = BorderStyle.None;
+            txtBuscarUsuario.BackColor = Color.White;
+            txtBuscarUsuario.ForeColor = Color.Black;
+            txtBuscarUsuario.Font = new Font("Segoe UI", 10);
+            txtBuscarUsuario.Multiline = false;
+
+            // Placeholder
+            SendMessage(
+                txtBuscarUsuario.Handle,
+                EM_SETCUEBANNER,
+                IntPtr.Zero,
+                "Buscar usuario...");
+
+            // Icono
+            picBuscar.Size = new Size(22, 22);
+            picBuscar.SizeMode = PictureBoxSizeMode.Zoom;
+            picBuscar.Cursor = Cursors.Hand;
+
+            // Eventos de diseño
+            pnlBusqueda.Paint += PanelBusquedaConBorde;
+
+            pnlBusqueda.Resize += (s, e) =>
+                PanelPildoraBusqueda();
+
+            txtBuscarUsuario.Enter += (s, e) =>
+                pnlBusqueda.Invalidate();
+
+            txtBuscarUsuario.Leave += (s, e) =>
+                pnlBusqueda.Invalidate();
+
+            // Seleccionar la caja al presionar la lupa
+            picBuscar.Click += (s, e) =>
+                txtBuscarUsuario.Focus();
+
+            pnlBusqueda.Click += (s, e) =>
+                txtBuscarUsuario.Focus();
+
+            // Aplicar diseño
+            PanelPildoraBusqueda();
+        }
+
+        private GraphicsPath CrearPildoraBusqueda(Rectangle rect)
+        {
+            GraphicsPath path = new GraphicsPath();
+
+            int radio = Math.Min(rect.Width, rect.Height);
+
+            path.AddArc(rect.Left, rect.Top,
+                radio, radio, 180, 90);
+
+            path.AddArc(rect.Right - radio, rect.Top,
+                radio, radio, 270, 90);
+
+            path.AddArc(rect.Right - radio, rect.Bottom - radio,
+                radio, radio, 0, 90);
+
+            path.AddArc(rect.Left, rect.Bottom - radio,
+                radio, radio, 90, 90);
+
+            path.CloseFigure();
+
+            return path;
+        }
+
+        private void PanelPildoraBusqueda()
+        {
+            if (pnlBusqueda.Width < 60 || pnlBusqueda.Height < 10)
+                return;
+
+            using (GraphicsPath path = CrearPildoraBusqueda(
+                new Rectangle(0, 0,
+                    pnlBusqueda.Width,
+                    pnlBusqueda.Height)))
+            {
+                Region anterior = pnlBusqueda.Region;
+
+                pnlBusqueda.Region = new Region(path);
+
+                anterior?.Dispose();
+            }
+
+            // Posición del icono
+            picBuscar.Left = 12;
+
+            picBuscar.Top =
+                (pnlBusqueda.Height - picBuscar.Height) / 2;
+
+            // Posición de la caja de texto
+            txtBuscarUsuario.Left = picBuscar.Right + 8;
+
+            txtBuscarUsuario.Top =
+                (pnlBusqueda.Height - txtBuscarUsuario.Height) / 2;
+
+            txtBuscarUsuario.Width = Math.Max(1,
+                pnlBusqueda.Width - txtBuscarUsuario.Left - 15);
+
+            pnlBusqueda.Invalidate();
+        }
+
+        private void PanelBusquedaConBorde(
+            object sender, PaintEventArgs e)
+        {
+            if (pnlBusqueda.Width < 60 || pnlBusqueda.Height < 10)
+                return;
+
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color colorBorde = txtBuscarUsuario.Focused
+                ? Color.FromArgb(88, 63, 149)
+                : Color.FromArgb(200, 200, 200);
+
+            using (GraphicsPath path = CrearPildoraBusqueda(
+                new Rectangle(1, 1,
+                    pnlBusqueda.Width - 2,
+                    pnlBusqueda.Height - 2)))
+            {
+                using (Pen pen = new Pen(colorBorde, 1.5f))
+                {
+                    e.Graphics.DrawPath(pen, path);
+                }
+            }
+        }
 
         void ConfigurarDataGridViewOscuro(DataGridView dgv)
         {
@@ -202,21 +351,12 @@ namespace SIGC_TESChi
             }
 
             // =========================
-            // ✏ INPUTS (TextBox + ComboBox)
-            // =========================
-
-
-
-
-            // =========================
             // 🖱 BOTONES
             // =========================
             EstiloBoton(btnAgregar, colorSecundario);
             EstiloBoton(btnModificar, Color.FromArgb(245, 158, 11)); // Naranja
             EstiloBoton(btnEliminar, Color.FromArgb(239, 68, 68));   // Rojo
             EstiloBoton(btnLimpiar, colorGris);
-            EstiloBoton(btnBuscar, Color.FromArgb(125, 141, 127));
-
 
             // =========================
             // 📊 DATAGRIDVIEW
@@ -238,6 +378,29 @@ namespace SIGC_TESChi
         }
 
         #endregion
+
+        private void ActualizarContadorUsuarios()
+        {
+            if (dtUsuarios == null)
+            {
+                lblTotalUsuarios.Text = "Usuarios registrados: 0";
+                return;
+            }
+
+            int totalUsuarios = dtUsuarios.Rows.Count;
+            int usuariosVisibles = dtUsuarios.DefaultView.Count;
+
+            if (string.IsNullOrWhiteSpace(txtBuscarUsuario.Text))
+            {
+                lblTotalUsuarios.Text =
+                    $"Usuarios registrados: {totalUsuarios}";
+            }
+            else
+            {
+                lblTotalUsuarios.Text =
+                    $"Mostrando {usuariosVisibles} de {totalUsuarios} usuarios";
+            }
+        }
 
         //  CARGAS 
         private void CargarTiposUsuario()
@@ -266,36 +429,49 @@ namespace SIGC_TESChi
                 con.Open();
 
                 string query = @"
-        SELECT 
-            U.idUsuario,
-            U.Username,
-            U.Nombre,
-            U.Apaterno,
-            U.Amaterno,
-            U.idTipoUsuario,               
-            T.dTipoUsuario AS TipoUsuario
-        FROM Usuario U
-        INNER JOIN TipoUsuario T ON U.idTipoUsuario = T.idTipoUsuario";
+            SELECT
+                U.idUsuario,
+                U.Username,
+                U.Nombre,
+                U.Apaterno,
+                U.Amaterno,
+                U.idTipoUsuario,
+                T.dTipoUsuario AS TipoUsuario
+            FROM Usuario U
+            INNER JOIN TipoUsuario T
+                ON U.idTipoUsuario = T.idTipoUsuario
+            ORDER BY U.Nombre, U.Apaterno";
 
-                SqlDataAdapter da = new SqlDataAdapter(query, con);
-                DataTable dt = new DataTable();
-                da.Fill(dt);
+                using (SqlDataAdapter da = new SqlDataAdapter(query, con))
+                {
+                    dtUsuarios = new DataTable();
+                    da.Fill(dtUsuarios);
+                }
+
+                dtUsuarios.CaseSensitive = false;
 
                 TablaUsuarios.DataSource = null;
                 TablaUsuarios.Columns.Clear();
                 TablaUsuarios.AutoGenerateColumns = true;
-                TablaUsuarios.DataSource = dt;
 
-                // 🔹 CAMBIAR TÍTULOS DE COLUMNAS
-                TablaUsuarios.Columns["idUsuario"].HeaderText = "Identificador";
-                TablaUsuarios.Columns["Username"].HeaderText = "Username";
+                TablaUsuarios.DataSource = dtUsuarios.DefaultView;
+
+                // Encabezados
+                TablaUsuarios.Columns["Username"].HeaderText = "Nombre de acceso";
                 TablaUsuarios.Columns["Nombre"].HeaderText = "Nombre";
-                TablaUsuarios.Columns["Amaterno"].HeaderText = "Apellido Materno";
                 TablaUsuarios.Columns["Apaterno"].HeaderText = "Apellido Paterno";
+                TablaUsuarios.Columns["Amaterno"].HeaderText = "Apellido Materno";
                 TablaUsuarios.Columns["TipoUsuario"].HeaderText = "Tipo de Usuario";
+                TablaUsuarios.Columns["TipoUsuario"].DefaultCellStyle.Font = new Font(TablaUsuarios.Font, FontStyle.Bold);
 
-                // 🔒 Ocultar ID
+                // Ocultar identificadores internos
+                TablaUsuarios.Columns["idUsuario"].Visible = false;
                 TablaUsuarios.Columns["idTipoUsuario"].Visible = false;
+
+                TablaUsuarios.AutoSizeColumnsMode =
+                    DataGridViewAutoSizeColumnsMode.Fill;
+
+                BuscarUsuarios();
             }
         }
 
@@ -545,46 +721,68 @@ VALUES (@u, @n, @ap, @am, @c, @t)";
 
         private void BuscarUsuarios()
         {
-            using (SqlConnection con = new SqlConnection(connectionString))
+            if (dtUsuarios == null)
+                return;
+
+            string texto = txtBuscarUsuario.Text.Trim();
+
+            if (string.IsNullOrWhiteSpace(texto))
             {
-                con.Open();
-
-                string query = @"
-                SELECT 
-                    U.idUsuario,
-                    U.Username,
-                    U.Nombre,
-                    U.Apaterno,
-                    U.Amaterno,
-                    U.idTipoUsuario,
-                    T.dTipoUsuario AS TipoUsuario
-                FROM Usuario U
-                INNER JOIN TipoUsuario T ON U.idTipoUsuario = T.idTipoUsuario
-                WHERE 1=1";
-
-                SqlCommand cmd = new SqlCommand();
-                cmd.Connection = con;
-
-                if (!string.IsNullOrWhiteSpace(txtUsuario.Text))
-                {
-                    query += " AND U.Nombre LIKE @n";
-                    cmd.Parameters.AddWithValue("@n", "%" + txtUsuario.Text + "%");
-                }
-
-                if (comboTipoUsuario.SelectedIndex != -1)
-                {
-                    string tipo = comboTipoUsuario.SelectedItem.ToString().Split(' ')[0];
-                    query += " AND U.idTipoUsuario=@t";
-                    cmd.Parameters.AddWithValue("@t", tipo);
-                }
-
-                cmd.CommandText = query;
-
-                SqlDataAdapter da = new SqlDataAdapter(cmd);
-                DataTable dt = new DataTable();
-                da.Fill(dt);
-                TablaUsuarios.DataSource = dt;
+                dtUsuarios.DefaultView.RowFilter = string.Empty;
             }
+            else
+            {
+                texto = EscaparFiltro(texto);
+
+                dtUsuarios.DefaultView.RowFilter =
+                    $"Username LIKE '%{texto}%' OR " +
+                    $"Nombre LIKE '%{texto}%' OR " +
+                    $"Apaterno LIKE '%{texto}%' OR " +
+                    $"Amaterno LIKE '%{texto}%' OR " +
+                    $"TipoUsuario LIKE '%{texto}%' OR " +
+                    $"(Nombre + ' ' + Apaterno + ' ' + Amaterno) LIKE '%{texto}%'";
+            }
+
+            TablaUsuarios.ClearSelection();
+            ActualizarContadorUsuarios();
+        }
+
+        private string EscaparFiltro(string texto)
+        {
+            System.Text.StringBuilder resultado =
+                new System.Text.StringBuilder();
+
+            foreach (char c in texto)
+            {
+                switch (c)
+                {
+                    case '\'':
+                        resultado.Append("''");
+                        break;
+
+                    case '[':
+                        resultado.Append("[[]");
+                        break;
+
+                    case ']':
+                        resultado.Append("[]]");
+                        break;
+
+                    case '%':
+                        resultado.Append("[%]");
+                        break;
+
+                    case '*':
+                        resultado.Append("[*]");
+                        break;
+
+                    default:
+                        resultado.Append(c);
+                        break;
+                }
+            }
+
+            return resultado.ToString();
         }
 
         //TABLA 
@@ -600,7 +798,12 @@ VALUES (@u, @n, @ap, @am, @c, @t)";
             txtApaterno.Text = fila.Cells["Apaterno"].Value.ToString();
             txtAmaterno.Text = fila.Cells["Amaterno"].Value.ToString();
 
-            txtContrasena.Text = "********";
+            // Limpiar el campo de contraseña
+            txtContrasena.Clear();
+
+            // Restablecer la visibilidad
+            txtContrasena.UseSystemPasswordChar = true;
+            btnMostrarContrasena.Image = Properties.Resources.ojo;
             comboTipoUsuario.SelectedValue = fila.Cells["idTipoUsuario"].Value;
 
             // 🔹 Deshabilitar botón Eliminar si es el usuario actual
@@ -654,6 +857,11 @@ VALUES (@u, @n, @ap, @am, @c, @t)";
             txtApaterno.Clear();
             txtAmaterno.Clear();
             txtContrasena.Clear();
+
+            // Restablecer visibilidad de la contraseña
+            txtContrasena.UseSystemPasswordChar = true;
+            btnMostrarContrasena.Image = Properties.Resources.ojo;
+
             comboTipoUsuario.SelectedIndex = -1;
             TablaUsuarios.ClearSelection();
         }
@@ -670,13 +878,7 @@ VALUES (@u, @n, @ap, @am, @c, @t)";
             {
                 btnEliminar.PerformClick(); // Ejecuta el botón Eliminar
                 return true;
-            }
-
-            if (keyData == (Keys.Control | Keys.F))
-            {
-                btnBuscar.PerformClick(); // Ejecuta el botón Buscar
-                return true;
-            }
+            } 
 
             if (keyData == (Keys.Control | Keys.H))
             {
@@ -827,6 +1029,85 @@ VALUES (@u, @n, @ap, @am, @c, @t)";
         private void btnEliminar_Click_1(object sender, EventArgs e)
         {
 
+        }
+
+        private void btnMostrarContrasena_Click(object sender, EventArgs e)
+        {
+            bool mostrar = txtContrasena.UseSystemPasswordChar;
+
+            txtContrasena.PasswordChar = '\0';
+            txtContrasena.UseSystemPasswordChar = !mostrar;
+
+            btnMostrarContrasena.Image = mostrar
+                ? Properties.Resources.ojo_cerrado
+                : Properties.Resources.ojo;
+
+            txtContrasena.Focus();
+            txtContrasena.SelectionStart = txtContrasena.Text.Length;
+        }
+
+        private void btnMostrarContrasena_MouseEnter(object sender, EventArgs e)
+        {
+            toolTip.Show(
+                    txtContrasena.UseSystemPasswordChar
+                    ? "Mostrar contraseña"
+                    : "Ocultar contraseña",
+                    btnMostrarContrasena
+            );
+        }
+
+        private void btnMostrarContrasena_MouseLeave(object sender, EventArgs e)
+        {
+            toolTip.Hide(btnMostrarContrasena);
+        }
+
+        private void txtBuscarUsuario_TextChanged(object sender, EventArgs e)
+        {
+            BuscarUsuarios();
+            LimpiarCampos();
+        }
+
+        private void TablaUsuarios_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0)
+                return;
+
+            if (TablaUsuarios.Columns[e.ColumnIndex].Name != "TipoUsuario")
+                return;
+
+            if (e.Value == null)
+                return;
+
+            string tipoUsuario = e.Value.ToString().Trim().ToLowerInvariant();
+
+            switch (tipoUsuario)
+            {
+                case "administrador":
+                    e.CellStyle.BackColor = Color.FromArgb(254, 226, 226);
+                    e.CellStyle.ForeColor = Color.FromArgb(153, 27, 27);
+                    break;
+
+                case "licenciada":
+                    e.CellStyle.BackColor = Color.FromArgb(219, 234, 254);
+                    e.CellStyle.ForeColor = Color.FromArgb(30, 64, 175);
+                    break;
+
+                case "servicio":
+                    e.CellStyle.BackColor = Color.FromArgb(220, 252, 231);
+                    e.CellStyle.ForeColor = Color.FromArgb(22, 101, 52);
+                    break;
+
+                default:
+                    return;
+            }
+
+            // Conservar los colores al seleccionar una fila
+            e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
+            e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
+
+            // Centrar el texto
+            e.CellStyle.Alignment =
+                DataGridViewContentAlignment.MiddleCenter;
         }
     }
 }
